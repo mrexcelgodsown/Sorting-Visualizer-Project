@@ -1,0 +1,252 @@
+<script type="text/javascript">
+        var gk_isXlsx = false;
+        var gk_xlsxFileLookup = {};
+        var gk_fileData = {};
+        function filledCell(cell) {
+          return cell !== '' && cell != null;
+        }
+        function loadFileData(filename) {
+        if (gk_isXlsx && gk_xlsxFileLookup[filename]) {
+            try {
+                var workbook = XLSX.read(gk_fileData[filename], { type: 'base64' });
+                var firstSheetName = workbook.SheetNames[0];
+                var worksheet = workbook.Sheets[firstSheetName];
+
+                // Convert sheet to JSON to filter blank rows
+                var jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1, blankrows: false, defval: '' });
+                // Filter out blank rows (rows where all cells are empty, null, or undefined)
+                var filteredData = jsonData.filter(row => row.some(filledCell));
+
+                // Heuristic to find the header row by ignoring rows with fewer filled cells than the next row
+                var headerRowIndex = filteredData.findIndex((row, index) =>
+                  row.filter(filledCell).length >= filteredData[index + 1]?.filter(filledCell).length
+                );
+                // Fallback
+                if (headerRowIndex === -1 || headerRowIndex > 25) {
+                  headerRowIndex = 0;
+                }
+
+                // Convert filtered JSON back to CSV
+                var csv = XLSX.utils.aoa_to_sheet(filteredData.slice(headerRowIndex)); // Create a new sheet from filtered array of arrays
+                csv = XLSX.utils.sheet_to_csv(csv, { header: 1 });
+                return csv;
+            } catch (e) {
+                console.error(e);
+                return "";
+            }
+        }
+        return gk_fileData[filename] || "";
+        }
+        </script><!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sorting Visualizer</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.4.2/p5.min.js"></script>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            background-color: #f0f0f0;
+            margin: 0;
+            padding: 20px;
+        }
+        #controls {
+            margin-bottom: 20px;
+        }
+        select, input, button {
+            padding: 10px;
+            margin: 5px;
+            font-size: 16px;
+        }
+        canvas {
+            border: 1px solid #000;
+        }
+    </style>
+</head>
+<body>
+    <div id="controls">
+        <select id="algorithm">
+            <option value="bubble">Bubble Sort</option>
+            <option value="selection">Selection Sort</option>
+            <option value="insertion">Insertion Sort</option>
+        </select>
+        <input type="range" id="arraySize" min="10" max="100" value="20">
+        <label for="arraySize">Array Size: <span id="sizeValue">20</span></label>
+        <input type="range" id="speed" min="10" max="500" value="100">
+        <label for="speed">Speed (ms): <span id="speedValue">100</span></label>
+        <button onclick="resetArray()">Reset</button>
+    </div>
+    <script>
+        let arr = [];
+        let w;
+        let i = 0, j = 0;
+        let algorithm;
+        let sorting = false;
+        let delay = 100;
+
+        function setup() {
+            let canvas = createCanvas(800, 400);
+            canvas.parent('sketch-holder');
+            resetArray();
+            algorithm = select('#algorithm').value();
+            select('#algorithm').changed(() => {
+                algorithm = select('#algorithm').value();
+                resetArray();
+            });
+            select('#arraySize').input(() => {
+                select('#sizeValue').html(select('#arraySize').value());
+                resetArray();
+            });
+            select('#speed').input(() => {
+                delay = parseInt(select('#speed').value());
+                select('#speedValue').html(delay);
+            });
+        }
+
+        function resetArray() {
+            let size = parseInt(select('#arraySize').value());
+            arr = Array.from({length: size}, () => random(height));
+            w = width / size;
+            i = 0;
+            j = 0;
+            sorting = true;
+            loop();
+        }
+
+        function draw() {
+            background(255);
+            for (let k = 0; k < arr.length; k++) {
+                if (algorithm === 'bubble' && k === j) {
+                    fill(255, 0, 0);
+                } else if (algorithm === 'selection' && k === i) {
+                    fill(255, 0, 0);
+                } else if (algorithm === 'insertion' && k === i) {
+                    fill(255, 0, 0);
+                } else {
+                    fill(0, 128, 255);
+                }
+                rect(k * w, height - arr[k], w, arr[k]);
+            }
+            if (sorting) {
+                if (algorithm === 'bubble') {
+                    bubbleSortStep();
+                } else if (algorithm === 'selection') {
+                    selectionSortStep();
+                } else if (algorithm === 'insertion') {
+                    insertionSortStep();
+                }
+            }
+        }
+
+        function bubbleSortStep() {
+            if (i < arr.length - 1) {
+                if (j < arr.length - i - 1) {
+                    if (arr[j] > arr[j + 1]) {
+                        [arr[j], arr[j + 1]] = [arr[j + 1], arr[j]];
+                    }
+                    j++;
+                } else {
+                    j = 0;
+                    i++;
+                }
+            } else {
+                sorting = false;
+                noLoop();
+            }
+        }
+
+        function selectionSortStep() {
+            if (i < arr.length - 1) {
+                let minIdx = i;
+                for (let k = i + 1; k < arr.length; k++) {
+                    if (arr[k] < arr[minIdx]) {
+                        minIdx = k;
+                    }
+                }
+                [arr[i], arr[minIdx]] = [arr[minIdx], arr[i]];
+                i++;
+            } else {
+                sorting = false;
+                noLoop();
+            }
+        }
+
+        function insertionSortStep() {
+            if (i < arr.length) {
+                let key = arr[i];
+                j = i - 1;
+                while (j >= 0 && arr[j] > key) {
+                    arr[j + 1] = arr[j];
+                    j--;
+                }
+                arr[j + 1] = key;
+                i++;
+            } else {
+                sorting = false;
+                noLoop();
+            }
+        }
+
+        function setTimeoutPromise(ms) {
+            return new Promise(resolve => setTimeout(resolve, ms));
+        }
+
+        async function bubbleSortStep() {
+            if (i < arr.length - 1) {
+                if (j < arr.length - i - 1) {
+                    if (arr[j] > arr[j + 1]) {
+                        [arr[j], arr[j + 1]] = [arr[j + 1], arr[j]];
+                    }
+                    j++;
+                    await setTimeoutPromise(delay);
+                } else {
+                    j = 0;
+                    i++;
+                }
+            } else {
+                sorting = false;
+                noLoop();
+            }
+        }
+
+        async function selectionSortStep() {
+            if (i < arr.length - 1) {
+                let minIdx = i;
+                for (let k = i + 1; k < arr.length; k++) {
+                    if (arr[k] < arr[minIdx]) {
+                        minIdx = k;
+                    }
+                }
+                [arr[i], arr[minIdx]] = [arr[minIdx], arr[i]];
+                i++;
+                await setTimeoutPromise(delay);
+            } else {
+                sorting = false;
+                noLoop();
+            }
+        }
+
+        async function insertionSortStep() {
+            if (i < arr.length) {
+                let key = arr[i];
+                j = i - 1;
+                while (j >= 0 && arr[j] > key) {
+                    arr[j + 1] = arr[j];
+                    j--;
+                }
+                arr[j + 1] = key;
+                i++;
+                await setTimeoutPromise(delay);
+            } else {
+                sorting = false;
+                noLoop();
+            }
+        }
+    </script>
+    <div id="sketch-holder"></div>
+</body>
+</html>
